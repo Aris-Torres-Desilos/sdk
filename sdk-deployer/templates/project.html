@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Project {{ project_name }}</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 24px; }
+      table { border-collapse: collapse; width: 100%; margin-bottom: 16px }
+      th, td { border: 1px solid #ddd; padding: 8px; }
+      th { background: #f4f4f4; }
+      a.button { display:inline-block; padding:6px 10px; background:#007acc; color:white; text-decoration:none; border-radius:4px }
+      pre { background:#f9f9f9; padding:8px }
+    </style>
+  </head>
+  <body>
+    <a href="/">◀ Volver a proyectos</a>
+    <h1>Proyecto: {{ project_name }}</h1>
+
+    <h2>Control del proceso en background</h2>
+    <div id="proc-control">
+      PID: <strong id="pid">-</strong>
+      &nbsp;Status: <strong id="status">-</strong>
+      &nbsp;<button id="refresh">Refrescar</button>
+      &nbsp;<button id="kill">Detener proceso</button>
+      <div id="proc-msg" style="margin-top:8px;color:#a00"></div>
+    </div>
+
+    <script>
+      async function refreshProc() {
+        try {
+          const r = await fetch('/process_info');
+          const j = await r.json();
+          document.getElementById('pid').innerText = j.pid || '-';
+          document.getElementById('status').innerText = j.running ? 'running' : 'stopped';
+          document.getElementById('proc-msg').innerText = '';
+        } catch (e) {
+          document.getElementById('proc-msg').innerText = 'Error consultando estado';
+        }
+      }
+
+      document.getElementById('refresh').addEventListener('click', refreshProc);
+      document.getElementById('kill').addEventListener('click', async () => {
+        if (!confirm('¿Detener el proceso registrado en bg.pid?')) return;
+        try {
+          const r = await fetch('/process_kill', { method: 'POST' });
+          const j = await r.json();
+          document.getElementById('proc-msg').innerText = j.msg || JSON.stringify(j);
+          await refreshProc();
+        } catch (e) {
+          document.getElementById('proc-msg').innerText = 'Error al solicitar detener el proceso';
+        }
+      });
+
+      // refresh on load
+      refreshProc();
+    </script>
+
+    <h2>Componentes (estado)</h2>
+    {% if state %}
+      <table>
+        <tr><th>Tipo</th><th>Nombre</th><th>Args</th></tr>
+        {% for e in state %}
+        <tr>
+          <td>{{ e.type if e.type is defined else e['type'] }}</td>
+          <td>{{ (e.args.name if e.args is defined else e['args']['name']) or '(sin nombre)' }}</td>
+          <td><pre>{{ (e.args if e.args is defined else e['args']) | tojson(indent=2) }}</pre></td>
+        </tr>
+        {% endfor %}
+      </table>
+    {% else %}
+      <p>No hay componentes en el estado del proyecto.</p>
+    {% endif %}
+
+    <h2>Archivos .cfg</h2>
+    {% if cfgs %}
+      <form method="get" action="">
+        <label for="cfg">Seleccionar .cfg:</label>
+        <select id="cfg" name="cfg">
+          <option value="">-- seleccionar --</option>
+          {% for c in cfgs %}
+            <option value="{{ c }}" {% if selected_cfg==c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit">Mostrar comandos</button>
+      </form>
+      {% if commands %}
+        <h3>Comandos generados (desde: {{ cfg_path_display }})</h3>
+        <pre>
+{% for cmd in commands %}{{ cmd }}
+{% endfor %}
+        </pre>
+      {% endif %}
+    {% else %}
+      <p>No se encontraron .cfg en <code>projects/{{ project_name }}/cfg-files/</code></p>
+    {% endif %}
+
+  </body>
+</html>
